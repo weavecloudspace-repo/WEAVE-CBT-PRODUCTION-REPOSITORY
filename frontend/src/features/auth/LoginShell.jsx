@@ -48,7 +48,7 @@ function LoginTypewriterText({ text, className, as: Tag = 'p', pauseMs = LOCKUP_
   )
 }
 
-export function LoginField({ label, type = 'text', value, onChange, placeholder, autoComplete = 'off', name, required = true }) {
+export function LoginField({ label, type = 'text', value, onChange, placeholder, autoComplete = 'off', name, required = true, description, invalid = false }) {
   const fieldId = useId()
   const [visible, setVisible] = useState(false)
   const isPassword = type === 'password'
@@ -67,6 +67,8 @@ export function LoginField({ label, type = 'text', value, onChange, placeholder,
           placeholder={placeholder}
           autoComplete={autoComplete}
           required={required}
+          aria-describedby={description ? `${fieldId}-description` : undefined}
+          aria-invalid={invalid || undefined}
         />
         {isPassword && (
           <button
@@ -81,6 +83,7 @@ export function LoginField({ label, type = 'text', value, onChange, placeholder,
           </button>
         )}
       </span>
+      {description && <small id={`${fieldId}-description`}>{description}</small>}
     </div>
   )
 }
