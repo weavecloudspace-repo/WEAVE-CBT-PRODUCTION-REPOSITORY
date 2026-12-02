@@ -55,7 +55,9 @@ class AIImagePayload(WeaveAIQuestionSchema):
         try:
             decoded = base64.b64decode(self.data_base64, validate=True)
         except (binascii.Error, ValueError, TypeError) as exc:
-            raise ValueError("data_base64 must contain valid Base64 image data") from exc
+            raise ValueError(
+                "data_base64 must contain valid Base64 image data"
+            ) from exc
         if not decoded or len(decoded) > MAX_IMAGE_BYTES:
             raise ValueError("Image payload exceeds the maximum allowed size")
         if hashlib.sha256(decoded).hexdigest() != self.sha256:
