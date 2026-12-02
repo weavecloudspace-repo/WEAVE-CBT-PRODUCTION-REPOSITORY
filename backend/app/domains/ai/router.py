@@ -42,6 +42,14 @@ def _require_admin(context: LocalActorContext) -> None:
         )
 
 
+def _require_teacher(context: LocalActorContext) -> None:
+    if context.actor.role != "teacher":
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Teacher access required.",
+        )
+
+
 @router.get("/quota", response_model=AIQuotaStatusResponse)
 async def get_my_quota(
     db: DbSession,
@@ -289,4 +297,72 @@ async def get_credit_purchase(
         db,
         session_id=context.session.id,
         purchase_id=purchase_id,
+    )
+
+
+@router.post("/teacher/purchases/quote", response_model=AIQuotaPurchaseQuote)
+async def quote_teacher_credit_purchase(
+    payload: AIQuotaTopUpRequest,
+    db: DbSession,
+    context: CurrentLocalContext,
+) -> AIQuotaPurchaseQuote:
+    _require_teacher(context)
+    return await cbt_ai_management_service.quote_teacher_purchase(
+        db,
+        session_id=context.session.id,
+        payload=payload,
+    )
+
+
+@router.post(
+    "/teacher/purchases/checkout",
+    response_model=AIQuotaPurchaseCheckoutResponse,
+)
+async def initialize_teacher_credit_purchase(
+    payload: AIQuotaTopUpRequest,
+    db: DbSession,
+    context: CurrentLocalContext,
+) -> AIQuotaPurchaseCheckoutResponse:
+    _require_teacher(context)
+    return await cbt_ai_management_service.checkout_teacher_purchase(
+        db,
+        session_id=context.session.id,
+        payload=payload,
+    )
+
+
+@router.post(
+    "/teacher/purchases/{reference}/verify",
+    response_model=AIQuotaPurchaseResponse,
+)
+async def verify_teacher_credit_purchase(
+    reference: str,
+    db: DbSession,
+    context: CurrentLocalContext,
+) -> AIQuotaPurchaseResponse:
+    _require_teacher(context)
+    return await cbt_ai_management_service.verify_teacher_purchase(
+        db,
+        session_id=context.session.id,
+        reference=reference,
+    )
+
+
+@router.get("/teacher/purchases", response_model=AIQuotaPurchaseListResponse)
+async def list_teacher_credit_purchases(
+    db: DbSession,
+    context: CurrentLocalContext,
+    purchase_status: Annotated[
+        AIQuotaPurchaseStatus | None, Query(alias="status")
+    ] = None,
+    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=50, ge=1, le=100),
+) -> AIQuotaPurchaseListResponse:
+    _require_teacher(context)
+    return await cbt_ai_management_service.list_teacher_purchases(
+        db,
+        session_id=context.session.id,
+        status=purchase_status,
+        offset=offset,
+        limit=limit,
     )

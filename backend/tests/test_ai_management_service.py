@@ -9,7 +9,7 @@ from pydantic import SecretStr
 
 from app.domains.ai.service import CBTAIManagementService
 from app.domains.auth.service import LocalSessionAuthenticationError
-from app.integrations.weave.ai_schemas import AIQuotaRequestCreate
+from app.integrations.weave.ai_schemas import AIQuotaRequestCreate, AIQuotaTopUpRequest
 from app.integrations.weave.exceptions import WeaveRequestRejectedError
 
 
@@ -104,6 +104,37 @@ class CBTAIManagementServiceTests(unittest.IsolatedAsyncioTestCase):
             kwargs["server_credential"].get_secret_value(),
             "server-secret",
         )
+
+    async def test_teacher_purchase_service_forwards_actor_credentials(self):
+        db = AsyncMock()
+        session_id = uuid4()
+        gateway = AsyncMock()
+        service = CBTAIManagementService(gateway=gateway)
+        payload = AIQuotaTopUpRequest(credits=20)
+        credential = SecretStr("server-secret")
+        cases = (
+            ("quote_teacher_purchase", {"payload": payload}),
+            ("checkout_teacher_purchase", {"payload": payload}),
+            ("verify_teacher_purchase", {"reference": "AI-REF"}),
+            ("list_teacher_purchases", {"status": None, "offset": 0, "limit": 20}),
+        )
+        with patch.object(
+            CBTAIManagementService,
+            "_cloud_credentials",
+            new=AsyncMock(return_value=(credential, "actor-token")),
+        ):
+            for method, kwargs in cases:
+                with self.subTest(method=method):
+                    result = await getattr(service, method)(
+                        db, session_id=session_id, **kwargs
+                    )
+                    target = getattr(gateway, method)
+                    self.assertIs(result, target.return_value)
+                    target.assert_awaited_once_with(
+                        server_credential=credential,
+                        actor_access_token="actor-token",
+                        **kwargs,
+                    )
 
 
 if __name__ == "__main__":

@@ -328,4 +328,74 @@ class WeaveAIGateway:
         )
 
 
+    async def quote_teacher_purchase(
+        self,
+        *,
+        payload: AIQuotaTopUpRequest,
+        server_credential: SecretStr,
+        actor_access_token: str,
+    ) -> AIQuotaPurchaseQuote:
+        return await self._request(
+            "POST",
+            "/teacher/purchases/quote",
+            response_model=AIQuotaPurchaseQuote,
+            server_credential=server_credential,
+            actor_access_token=actor_access_token,
+            json=payload.model_dump(mode="json"),
+        )
+
+    async def checkout_teacher_purchase(
+        self,
+        *,
+        payload: AIQuotaTopUpRequest,
+        server_credential: SecretStr,
+        actor_access_token: str,
+    ) -> AIQuotaPurchaseCheckoutResponse:
+        return await self._request(
+            "POST",
+            "/teacher/purchases/checkout",
+            response_model=AIQuotaPurchaseCheckoutResponse,
+            server_credential=server_credential,
+            actor_access_token=actor_access_token,
+            json=payload.model_dump(mode="json"),
+        )
+
+    async def verify_teacher_purchase(
+        self,
+        *,
+        reference: str,
+        server_credential: SecretStr,
+        actor_access_token: str,
+    ) -> AIQuotaPurchaseResponse:
+        encoded_reference = quote(reference, safe="")
+        return await self._request(
+            "POST",
+            f"/teacher/purchases/{encoded_reference}/verify",
+            response_model=AIQuotaPurchaseResponse,
+            server_credential=server_credential,
+            actor_access_token=actor_access_token,
+        )
+
+    async def list_teacher_purchases(
+        self,
+        *,
+        status: str | None,
+        offset: int,
+        limit: int,
+        server_credential: SecretStr,
+        actor_access_token: str,
+    ) -> AIQuotaPurchaseListResponse:
+        params = {"offset": offset, "limit": limit}
+        if status is not None:
+            params["status"] = status
+        return await self._request(
+            "GET",
+            "/teacher/purchases",
+            response_model=AIQuotaPurchaseListResponse,
+            server_credential=server_credential,
+            actor_access_token=actor_access_token,
+            params=params,
+        )
+
+
 weave_ai_gateway = WeaveAIGateway()

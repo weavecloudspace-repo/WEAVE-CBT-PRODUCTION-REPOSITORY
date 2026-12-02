@@ -105,6 +105,7 @@ class WeaveAIGatewayTests(unittest.IsolatedAsyncioTestCase):
                 "reference": "AI-REF-1",
                 "status": "pending",
                 "initiated_by_admin_id": str(admin_id),
+                "initiated_by_teacher_membership_id": None,
                 "initiated_by_email": "admin@example.com",
                 "created_at": now.isoformat(),
                 "credited_at": None,
@@ -133,6 +134,86 @@ class WeaveAIGatewayTests(unittest.IsolatedAsyncioTestCase):
             ("POST", "/api/v1/cbt/ai/admin/quota/purchases/checkout"),
         )
         self.assertEqual(call.kwargs["json"], {"credits": 1000})
+
+    async def test_actor_balances_accept_cloud_weekly_total(self):
+        self.client.request_actor_authenticated.return_value = {
+            "items": [],
+            "total": 0,
+            "weekly_used_credits_total": 17,
+        }
+        result = await self.gateway.list_actor_balances(
+            server_credential=self.server_credential,
+            actor_access_token=self.actor_token,
+        )
+        self.assertEqual(result.weekly_used_credits_total, 17)
+
+    async def test_teacher_purchase_contract_and_routes(self):
+        member_id = uuid4()
+        purchase = {
+            "id": str(uuid4()),
+            "credits": 20,
+            "amount_kobo": 40000,
+            "reference": "AI-REF-TEACHER",
+            "status": "pending",
+            "initiated_by_admin_id": None,
+            "initiated_by_teacher_membership_id": str(member_id),
+            "initiated_by_email": "teacher@example.com",
+            "created_at": datetime.now(UTC).isoformat(),
+            "credited_at": None,
+        }
+        quote = {
+            "credits": 20,
+            "unit_price_kobo": 2000,
+            "amount_kobo": 40000,
+            "currency": "NGN",
+        }
+        credentials = {
+            "server_credential": self.server_credential,
+            "actor_access_token": self.actor_token,
+        }
+        payload = AIQuotaTopUpRequest(credits=20)
+        self.client.request_actor_authenticated.return_value = quote
+        await self.gateway.quote_teacher_purchase(payload=payload, **credentials)
+        self.assertEqual(
+            self.client.request_actor_authenticated.await_args.args,
+            ("POST", "/api/v1/cbt/ai/teacher/purchases/quote"),
+        )
+        self.client.request_actor_authenticated.return_value = {
+            "purchase": purchase,
+            "quote": quote,
+            "authorization_url": "https://checkout.example/teacher",
+            "access_code": "access-code",
+        }
+        result = await self.gateway.checkout_teacher_purchase(
+            payload=payload, **credentials
+        )
+        self.assertIsNone(result.purchase.initiated_by_admin_id)
+        self.assertEqual(result.purchase.initiated_by_teacher_membership_id, member_id)
+        self.assertEqual(
+            self.client.request_actor_authenticated.await_args.args,
+            ("POST", "/api/v1/cbt/ai/teacher/purchases/checkout"),
+        )
+        self.client.request_actor_authenticated.return_value = purchase
+        await self.gateway.verify_teacher_purchase(
+            reference="AI-REF-TEACHER", **credentials
+        )
+        self.assertEqual(
+            self.client.request_actor_authenticated.await_args.args,
+            ("POST", "/api/v1/cbt/ai/teacher/purchases/AI-REF-TEACHER/verify"),
+        )
+        self.client.request_actor_authenticated.return_value = {
+            "items": [purchase],
+            "total": 1,
+        }
+        result = await self.gateway.list_teacher_purchases(
+            status="pending", offset=0, limit=20, **credentials
+        )
+        self.assertEqual(result.total, 1)
+        call = self.client.request_actor_authenticated.await_args
+        self.assertEqual(call.args, ("GET", "/api/v1/cbt/ai/teacher/purchases"))
+        self.assertEqual(
+            call.kwargs["params"], {"status": "pending", "offset": 0, "limit": 20}
+        )
 
     async def test_invalid_upstream_shape_fails_closed(self):
         self.client.request_actor_authenticated.return_value = {

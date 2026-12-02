@@ -5,7 +5,7 @@ from types import SimpleNamespace
 
 from fastapi import HTTPException
 
-from app.domains.ai.router import _require_admin, router
+from app.domains.ai.router import _require_admin, _require_teacher, router
 from app.domains.auth.dependencies import LocalActorContext
 
 
@@ -33,6 +33,10 @@ class AIManagementRouteContractTests(unittest.TestCase):
             ("/ai/admin/quota/purchases/{reference}/verify", "POST"),
             ("/ai/admin/quota/purchases", "GET"),
             ("/ai/admin/quota/purchases/{purchase_id}", "GET"),
+            ("/ai/teacher/purchases/quote", "POST"),
+            ("/ai/teacher/purchases/checkout", "POST"),
+            ("/ai/teacher/purchases/{reference}/verify", "POST"),
+            ("/ai/teacher/purchases", "GET"),
         }
         self.assertTrue(expected.issubset(routes))
         self.assertFalse(any("questions/generate" in path for path, _ in routes))
@@ -56,6 +60,23 @@ class AIManagementRouteContractTests(unittest.TestCase):
         )
 
         self.assertIsNone(_require_admin(context))
+
+    def test_teacher_purchase_guard_is_role_specific(self):
+        for role in ("admin", "student"):
+            with self.subTest(role=role):
+                context = LocalActorContext(
+                    actor=SimpleNamespace(role=role),
+                    session=SimpleNamespace(),
+                )
+                with self.assertRaises(HTTPException) as captured:
+                    _require_teacher(context)
+                self.assertEqual(captured.exception.status_code, 403)
+
+        teacher = LocalActorContext(
+            actor=SimpleNamespace(role="teacher"),
+            session=SimpleNamespace(),
+        )
+        self.assertIsNone(_require_teacher(teacher))
 
 
 if __name__ == "__main__":

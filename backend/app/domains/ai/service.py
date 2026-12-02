@@ -340,4 +340,77 @@ class CBTAIManagementService:
         )
 
 
+    async def quote_teacher_purchase(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: UUID,
+        payload: AIQuotaTopUpRequest,
+    ) -> AIQuotaPurchaseQuote:
+        server_credential, actor_token = await self._cloud_credentials(
+            db,
+            session_id=session_id,
+        )
+        return await self.gateway.quote_teacher_purchase(
+            payload=payload,
+            server_credential=server_credential,
+            actor_access_token=actor_token,
+        )
+
+    async def checkout_teacher_purchase(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: UUID,
+        payload: AIQuotaTopUpRequest,
+    ) -> AIQuotaPurchaseCheckoutResponse:
+        server_credential, actor_token = await self._cloud_credentials(
+            db,
+            session_id=session_id,
+        )
+        return await self.gateway.checkout_teacher_purchase(
+            payload=payload,
+            server_credential=server_credential,
+            actor_access_token=actor_token,
+        )
+
+    async def verify_teacher_purchase(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: UUID,
+        reference: str,
+    ) -> AIQuotaPurchaseResponse:
+        server_credential, actor_token = await self._cloud_credentials(
+            db,
+            session_id=session_id,
+        )
+        return await self.gateway.verify_teacher_purchase(
+            reference=reference,
+            server_credential=server_credential,
+            actor_access_token=actor_token,
+        )
+
+    async def list_teacher_purchases(
+        self,
+        db: AsyncSession,
+        *,
+        session_id: UUID,
+        status: str | None,
+        offset: int,
+        limit: int,
+    ) -> AIQuotaPurchaseListResponse:
+        server_credential, actor_token = await self._cloud_credentials(
+            db,
+            session_id=session_id,
+        )
+        return await self.gateway.list_teacher_purchases(
+            status=status,
+            offset=offset,
+            limit=limit,
+            server_credential=server_credential,
+            actor_access_token=actor_token,
+        )
+
+
 cbt_ai_management_service = CBTAIManagementService()

@@ -106,6 +106,7 @@ class AIActorQuotaBalance(WeaveAIQuotaSchema):
 class AIActorQuotaBalanceListResponse(WeaveAIQuotaSchema):
     items: list[AIActorQuotaBalance]
     total: int = Field(ge=0)
+    weekly_used_credits_total: int = Field(default=0, ge=0)
 
 
 class AITenantQuotaSummaryResponse(WeaveAIQuotaSchema):
@@ -140,7 +141,8 @@ class AIQuotaPurchaseResponse(WeaveAIQuotaSchema):
     amount_kobo: int = Field(gt=0)
     reference: str
     status: AIQuotaPurchaseStatus
-    initiated_by_admin_id: UUID
+    initiated_by_admin_id: UUID | None
+    initiated_by_teacher_membership_id: UUID | None = None
     initiated_by_email: str | None = None
     created_at: datetime
     credited_at: datetime | None = None

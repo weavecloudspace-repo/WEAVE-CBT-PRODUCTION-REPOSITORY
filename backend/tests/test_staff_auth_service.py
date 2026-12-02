@@ -197,7 +197,7 @@ class StaffLoginTests(unittest.IsolatedAsyncioTestCase):
                 db,
                 payload=StaffLoginRequest(
                     email="teacher@example.com",
-                    password="secret",
+                    password="secret123",
                 ),
             )
 

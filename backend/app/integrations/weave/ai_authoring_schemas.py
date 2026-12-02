@@ -2,14 +2,21 @@
 
 from __future__ import annotations
 
+import base64
+import binascii
+import hashlib
 from typing import Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 AIQuestionType = Literal["single_choice", "multiple_choice"]
 AIQuestionDifficulty = Literal["easy", "medium", "difficult"]
 AIVisualMode = Literal["text_only", "auto"]
+
+MAX_IMAGE_BYTES = 5 * 1024 * 1024
+MAX_IMAGE_BASE64_LENGTH = ((MAX_IMAGE_BYTES + 2) // 3) * 4
+ALLOWED_IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp"}
 
 
 class WeaveAIQuestionSchema(BaseModel):
@@ -17,12 +24,12 @@ class WeaveAIQuestionSchema(BaseModel):
 
 
 class AIImagePayload(WeaveAIQuestionSchema):
-    content_type: str
-    data_base64: str
-    sha256: str
-    width: int | None = None
-    height: int | None = None
-    alt_text: str | None = None
+    content_type: str = Field(min_length=1, max_length=100)
+    data_base64: str = Field(min_length=1, max_length=MAX_IMAGE_BASE64_LENGTH)
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
+    alt_text: str | None = Field(default=None, max_length=2_000)
     source: Literal["search", "generated"] | None = None
     source_url: str | None = None
     creator: str | None = None
@@ -31,18 +38,70 @@ class AIImagePayload(WeaveAIQuestionSchema):
     license_url: str | None = None
 
 
+    @field_validator("content_type")
+    @classmethod
+    def validate_content_type(cls, value: str) -> str:
+        value = value.casefold()
+        if value not in ALLOWED_IMAGE_TYPES:
+            raise ValueError("Unsupported image content type")
+        return value
+
+    @field_validator("sha256")
+    @classmethod
+    def normalize_sha256(cls, value: str) -> str:
+        return value.casefold()
+
+    @model_validator(mode="after")
+    def validate_binary_transport(self):
+        try:
+            decoded = base64.b64decode(self.data_base64, validate=True)
+        except (binascii.Error, ValueError, TypeError) as exc:
+            raise ValueError("data_base64 must contain valid Base64 image data") from exc
+        if not decoded or len(decoded) > MAX_IMAGE_BYTES:
+            raise ValueError("Image payload exceeds the maximum allowed size")
+        if hashlib.sha256(decoded).hexdigest() != self.sha256:
+            raise ValueError("Image SHA-256 does not match data_base64")
+        return self
+
+
 class AIExistingQuestionOption(WeaveAIQuestionSchema):
-    text: str | None = None
+    text: str | None = Field(default=None, max_length=10_000)
     image: AIImagePayload | None = None
     is_correct: bool
+
+    @model_validator(mode="after")
+    def require_content(self):
+        if not self.text and self.image is None:
+            raise ValueError(
+                "Existing question options must contain text, an image, or both"
+            )
+        return self
 
 
 class AIExistingQuestion(WeaveAIQuestionSchema):
     question_type: AIQuestionType
-    prompt: str
-    instruction: str | None = None
+    prompt: str = Field(min_length=1, max_length=20_000)
+    instruction: str | None = Field(default=None, max_length=10_000)
     image: AIImagePayload | None = None
-    options: list[AIExistingQuestionOption]
+    options: list[AIExistingQuestionOption] = Field(min_length=2, max_length=50)
+
+    @model_validator(mode="after")
+    def validate_correct_answers(self):
+        correct_count = sum(1 for option in self.options if option.is_correct)
+        if self.question_type == "single_choice" and correct_count != 1:
+            raise ValueError(
+                "A single-choice question must have exactly one correct option"
+            )
+        if self.question_type == "multiple_choice":
+            if correct_count < 2:
+                raise ValueError(
+                    "A multiple-choice question must have at least two correct options"
+                )
+            if correct_count == len(self.options):
+                raise ValueError(
+                    "A multiple-choice question must have at least one incorrect option"
+                )
+        return self
 
 
 class AIGenerateQuestionsRequest(WeaveAIQuestionSchema):
@@ -82,12 +141,12 @@ class AIRegenerateQuestionRequest(WeaveAIQuestionSchema):
 
 
 class AIResolvedImageResponse(WeaveAIQuestionSchema):
-    content_type: str
-    data_base64: str
-    sha256: str
-    width: int | None = None
-    height: int | None = None
-    alt_text: str | None = None
+    content_type: str = Field(min_length=1, max_length=100)
+    data_base64: str = Field(min_length=1, max_length=MAX_IMAGE_BASE64_LENGTH)
+    sha256: str = Field(pattern=r"^[0-9a-fA-F]{64}$")
+    width: int | None = Field(default=None, gt=0)
+    height: int | None = Field(default=None, gt=0)
+    alt_text: str | None = Field(default=None, max_length=2_000)
     source: Literal["search", "generated"]
     source_url: str | None = None
     creator: str | None = None
