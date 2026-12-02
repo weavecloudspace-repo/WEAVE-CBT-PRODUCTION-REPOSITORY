@@ -93,7 +93,7 @@ describe('teacher question edit routing', () => {
     const staffLoginButton = await screen.findByRole('button', { name: /login as staff/i })
     fireEvent.click(staffLoginButton)
     fireEvent.change(screen.getByLabelText(/email/i), { target: { value: 'teacher@brightfield.test' } })
-    fireEvent.change(screen.getByPlaceholderText(/enter your password/i), { target: { value: 'secret' } })
+    fireEvent.change(screen.getByPlaceholderText(/enter your password/i), { target: { value: 'secret123' } })
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }))
 
     const sidebar = await screen.findByRole('navigation', { name: /teacher navigation/i })

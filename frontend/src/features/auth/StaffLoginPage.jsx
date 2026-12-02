@@ -31,7 +31,7 @@ export function StaffLoginPage({ error, loading, branding, onSubmit, onBack }) {
       branding={branding}
       title="Staff Login"
       subtitle="Access your CBT staff account"
-      error={validationError || error}
+      error={validationError ? '' : error}
       loading={loading}
       onBack={onBack}
       onSubmit={submit}
@@ -53,7 +53,7 @@ export function StaffLoginPage({ error, loading, branding, onSubmit, onBack }) {
         value={password}
         onChange={changePassword}
         description="8–128 characters"
-        invalid={Boolean(validationError)}
+        validationError={validationError}
         placeholder="Enter your password"
       />
     </LoginShell>

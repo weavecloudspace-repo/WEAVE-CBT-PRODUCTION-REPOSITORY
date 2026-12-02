@@ -112,6 +112,7 @@ describe('Weave backend integration shell', () => {
     renderApp()
 
     expect(await screen.findByRole('heading', { name: /welcome to/i })).toBeInTheDocument()
+    await waitFor(() => expect(window.location.pathname).toBe('/setup'))
     fireEvent.click(screen.getByRole('button', { name: /get started/i }))
     fireEvent.change(await screen.findByLabelText(/pairing code/i), { target: { value: 'weave2026' } })
     fireEvent.click(screen.getByRole('button', { name: /continue/i }))
@@ -137,7 +138,7 @@ describe('Weave backend integration shell', () => {
     const staffLoginButton = await screen.findByRole('button', { name: /login as staff/i })
     fireEvent.click(staffLoginButton)
     fireEvent.change(await screen.findByLabelText(/email/i), { target: { value: 'teacher@brightfield.test' } })
-    fireEvent.change(screen.getByPlaceholderText(/enter your password/i), { target: { value: 'secret' } })
+    fireEvent.change(screen.getByPlaceholderText(/enter your password/i), { target: { value: 'secret123' } })
     fireEvent.click(screen.getByRole('button', { name: /sign in/i }))
 
     const sidebar = await screen.findByRole('navigation', { name: /teacher navigation/i })
@@ -230,7 +231,7 @@ async function loginAsAdmin() {
   const staffLoginButton = await screen.findByRole('button', { name: /login as staff/i })
   fireEvent.click(staffLoginButton)
   fireEvent.change(await screen.findByLabelText(/email/i), { target: { value: 'admin@brightfield.test' } })
-  fireEvent.change(screen.getByPlaceholderText(/enter your password/i), { target: { value: 'secret' } })
+  fireEvent.change(screen.getByPlaceholderText(/enter your password/i), { target: { value: 'secret123' } })
   fireEvent.click(screen.getByRole('button', { name: /sign in/i }))
   await screen.findByText(/^administrator$/i)
 }

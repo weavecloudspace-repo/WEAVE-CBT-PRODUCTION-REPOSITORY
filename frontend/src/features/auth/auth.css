@@ -437,3 +437,7 @@
   .login-typewriter::after { display: none; }
   .login-typewriter__char { opacity: 1; animation: none !important; }
 }
+
+.login-field__error {
+  color: #b91c1c;
+}
