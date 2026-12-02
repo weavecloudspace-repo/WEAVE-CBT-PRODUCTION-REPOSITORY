@@ -37,7 +37,6 @@ class AIImagePayload(WeaveAIQuestionSchema):
     license_name: str | None = None
     license_url: str | None = None
 
-
     @field_validator("content_type")
     @classmethod
     def validate_content_type(cls, value: str) -> str:

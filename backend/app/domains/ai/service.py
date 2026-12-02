@@ -339,7 +339,6 @@ class CBTAIManagementService:
             actor_access_token=actor_token,
         )
 
-
     async def quote_teacher_purchase(
         self,
         db: AsyncSession,
