@@ -143,9 +143,7 @@ async def test_exam_resync_only_releases_latest_withdrawn_results(monkeypatch):
     assert "exam_results.sync_status" in query
     assert "exam_results.voided_at IS NULL" in query
 
-    db.execute.return_value = SimpleNamespace(
-        scalars=lambda: SimpleNamespace(all=list)
-    )
+    db.execute.return_value = SimpleNamespace(scalars=lambda: SimpleNamespace(all=list))
     assert await ResultRollbackService.resync_exam(
         db, actor=actor, exam_id=exam_id
     ) == (0, 0)
