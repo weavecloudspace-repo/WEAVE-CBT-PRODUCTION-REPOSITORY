@@ -119,11 +119,25 @@ function makeGateway({ review = pendingReview(), control = null, results = [make
       voidResult: vi.fn().mockResolvedValue({}),
       restoreResult: vi.fn().mockResolvedValue({}),
       retryExamResultSync: vi.fn().mockResolvedValue({ reset_count: 1, queued: true }),
+      resyncExamRolledBackResults: vi.fn().mockResolvedValue({ reset_count: 113, skipped_count: 0, queued: true }),
     },
   }
 }
 
 describe('Admin result review workspace', () => {
+  it('resyncs the full exam rather than the visible result page', async () => {
+    const gateway = makeGateway({
+      review: pendingReview('exam-1', { result_disposition: 'approved', rolled_back_count: 113 }),
+      results: [makeResult({ sync_status: 'rolled_back' })],
+    })
+    render(<AdminResultDetailPage state={{ staff: { selectedExamId: 'exam-1' } }} adminData={makeAdminData([makeExam()])} gateway={gateway} onNavigate={vi.fn()} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Resync 113 rolled-back results' }))
+    const dialog = screen.getByRole('alertdialog')
+    expect(dialog).toHaveTextContent('113 candidate results')
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Resync rolled-back results' }))
+    await waitFor(() => expect(gateway.results.resyncExamRolledBackResults).toHaveBeenCalledExactlyOnceWith('exam-1'))
+  })
+
   it('shows the Weave rejection reason and recovery instructions without hovering', async () => {
     const syncError = 'TEACHER_ASSIGNMENT_NOT_FOUND: No teacher assignment covered this class and subject on the exam date.'
     const gateway = makeGateway({

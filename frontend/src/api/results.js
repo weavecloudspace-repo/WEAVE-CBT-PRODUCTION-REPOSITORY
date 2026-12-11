@@ -95,3 +95,10 @@ export function retryRollback(operationId, options = {}) {
     successMessage: options.successMessage || 'Rollback request retried.',
   })
 }
+
+export function resyncExamRolledBackResults(examId, options = {}) {
+  return weaveRequest(`/exams/${examId}/results/resync-rolled-back`, {
+    ...options,
+    method: 'POST',
+  })
+}

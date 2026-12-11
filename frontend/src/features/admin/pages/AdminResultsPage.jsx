@@ -216,7 +216,7 @@ export function AdminResultDetailPage({ state, adminData, gateway, onNavigate })
   const [refreshToken, setRefreshToken] = useState(0)
   const [individualResult, setIndividualResult] = useState(null)
   const [rollbackBatchId, setRollbackBatchId] = useState(null)
-  const { showError } = useToast()
+  const { showError, showSuccess, showWarning } = useToast()
 
   const total = payload?.total || 0
   const pageCount = Math.max(1, Math.ceil(total / RESULT_PAGE_SIZE))
@@ -284,7 +284,7 @@ export function AdminResultDetailPage({ state, adminData, gateway, onNavigate })
 
   const runDecision = async () => {
     if (!decision || busy) return
-    if (!['approve', 'resync-individual'].includes(decision) && !reason.trim()) {
+    if (!['approve', 'resync-individual', 'resync-batch'].includes(decision) && !reason.trim()) {
       setError('Enter a reason before voiding this examination result set.')
       return
     }
@@ -298,6 +298,14 @@ export function AdminResultDetailPage({ state, adminData, gateway, onNavigate })
       if (decision === 'rollback-individual') await gateway.results.rollbackResult(individualResult.id, reason.trim())
       if (decision === 'rollback-batch') await gateway.results.rollbackBatch(rollbackBatchId, reason.trim())
       if (decision === 'resync-individual') await gateway.results.resyncResult(individualResult.id)
+      if (decision === 'resync-batch') {
+        const response = await gateway.results.resyncExamRolledBackResults(exam.id)
+        const reset = Number(response.reset_count || 0)
+        const skipped = Number(response.skipped_count || 0)
+        const message = `${reset} result${reset === 1 ? '' : 's'} released for synchronization.${skipped ? ` ${skipped} superseded or unavailable result${skipped === 1 ? ' was' : 's were'} skipped.` : ''}`
+        if (!reset || !response.queued || skipped) showWarning(message + (reset && !response.queued ? ' The automatic sync worker will retry pending scores.' : ''))
+        else showSuccess(message)
+      }
       setDecision(null)
       setIndividualResult(null)
       setRollbackBatchId(null)
@@ -385,6 +393,8 @@ export function AdminResultDetailPage({ state, adminData, gateway, onNavigate })
         onApprove={() => setDecision('approve')}
         onVoid={() => setDecision('void')}
         onRetry={retrySync}
+        resyncDisabled={!control || Boolean(control.operation) || exam.status !== 'closed'}
+        onResync={() => { setIndividualResult(null); setReason(''); setDecision('resync-batch') }}
       />
 
       {disposition === 'approved' && (payload?.results || []).some((item) => item.sync_status === 'synced' && item.sync_batch_id) && (
@@ -464,7 +474,7 @@ export function AdminResultDetailPage({ state, adminData, gateway, onNavigate })
           action={decision}
           result={['void-individual', 'restore-individual', 'rollback-individual', 'resync-individual'].includes(decision) ? individualResult : null}
           exam={exam}
-          count={summary?.result_count ?? total}
+          count={decision === 'resync-batch' ? Number(summary?.rolled_back_count || 0) : (summary?.result_count ?? total)}
           reason={reason}
           setReason={setReason}
           busy={busy}
@@ -492,8 +502,9 @@ function ResultSummaryItem({ label, value, hint }) {
   return <article className="admin-result-summary__item"><span>{label}</span><strong>{value || '—'}</strong><small>{hint}</small></article>
 }
 
-function ResultDecisionPanel({ disposition, summary, reason, busy, onApprove, onVoid, onRetry }) {
+function ResultDecisionPanel({ disposition, summary, reason, busy, onApprove, onVoid, onRetry, resyncDisabled, onResync }) {
   const failed = Number(summary?.failed_count || 0)
+  const rolledBack = Number(summary?.rolled_back_count || 0)
   if (disposition === 'pending_review') {
     return (
       <section className="admin-result-decision-panel admin-result-decision-panel--pending">
@@ -517,7 +528,10 @@ function ResultDecisionPanel({ disposition, summary, reason, busy, onApprove, on
           <strong>{failed ? 'Weave synchronization needs attention' : 'Approved for Weave synchronization'}</strong>
           <p>{failed ? `${failed} result${failed === 1 ? ' has' : 's have'} not reached Weave. Read the failure reason in the candidate results below. Correct the issue in Weave before retrying; temporary delivery failures retry automatically.` : 'The result set has passed the local approval boundary. Synchronization status is shown per candidate below.'}</p>
         </div>
-        {failed > 0 && <button type="button" className="admin-result-button admin-result-button--secondary" disabled={busy} onClick={onRetry}><RiRefreshLine size={17} /> Retry failed sync</button>}
+        <div className="admin-result-decision-panel__actions">
+          {failed > 0 && <button type="button" className="admin-result-button admin-result-button--secondary" disabled={busy} onClick={onRetry}><RiRefreshLine size={17} /> Retry failed sync</button>}
+          {rolledBack > 0 && <button type="button" className="admin-result-button admin-result-button--primary" disabled={busy || resyncDisabled} onClick={onResync}><RiRefreshLine size={17} /> Resync {rolledBack} rolled-back result{rolledBack === 1 ? '' : 's'}</button>}
+        </div>
       </section>
     )
   }
@@ -536,16 +550,17 @@ function ResultDecisionModal({ action, exam, result, count, reason, setReason, b
   const approving = action === 'approve'
   const restoring = action === 'restore-individual'
   const rollback = action === 'rollback-individual' || action === 'rollback-batch'
-  const resync = action === 'resync-individual'
+  const batchResync = action === 'resync-batch'
+  const resync = action === 'resync-individual' || batchResync
   const batchRollback = action === 'rollback-batch'
   const positive = approving || restoring || resync
   const needsReason = !approving && !resync
   const title = approving ? 'Approve this result set?' : restoring ? 'Undo this candidate’s result void?' : rollback
     ? (batchRollback ? 'Rollback this synchronization batch?' : 'Rollback this candidate score from Weave?')
-    : resync ? 'Resynchronize this candidate result?' : result ? 'Void this candidate result?' : 'Void this result set?'
+    : resync ? (batchResync ? 'Resynchronize rolled-back results?' : 'Resynchronize this candidate result?') : result ? 'Void this candidate result?' : 'Void this result set?'
   const description = rollback
     ? 'Only DRAFT academic results can be withdrawn from Weave Cloud. Submitted, approved or locked scores remain unchanged. Successful withdrawals can be voided or resynchronized later.'
-    : resync ? 'Publish the same withdrawn result again in a new synchronization batch. The original attempt remains on record.'
+    : resync ? (batchResync ? 'Republish eligible withdrawn results from this entire examination, regardless of the current filters. Voided and superseded attempts are excluded.' : 'Publish the same withdrawn result again in a new synchronization batch. The original attempt remains on record.')
     : approving ? 'Approval authorizes these local CBT scores for synchronization to Weave.'
     : restoring ? 'This restores the recorded score. Both decisions remain in the audit history.'
     : result ? 'This score will be excluded from synchronization. The score and reason remain on record.'
@@ -562,7 +577,7 @@ function ResultDecisionModal({ action, exam, result, count, reason, setReason, b
         <div className={`admin-result-modal__warning${positive ? '' : ' is-danger'}`}>{rollback ? 'The rollback is processed by Weave Cloud in the background. Check its status before voiding or resynchronizing.' : resync ? 'A new batch will be created; the original publication history is preserved.' : approving ? 'Once synchronization begins, this result set can no longer be voided through the local review workflow.' : restoring ? 'Pending restored scores synchronize automatically once this exam result set is approved. Previously failed scores still require correcting the reported issue and using Retry failed sync.' : result ? 'Only this candidate result will be affected.' : 'This affects the entire examination result set.'}</div>
         <div className="admin-result-modal__actions">
           <button type="button" className="admin-result-button admin-result-button--secondary" disabled={busy} onClick={onCancel}>Cancel</button>
-          <button type="button" className={`admin-result-button ${positive ? 'admin-result-button--primary' : 'admin-result-button--danger'}`} disabled={busy || (needsReason && (Boolean(result) || batchRollback) && reason.trim().length < (rollback ? 5 : 1))} onClick={onConfirm}>{busy ? 'Working…' : rollback ? 'Request rollback' : resync ? 'Resync result' : approving ? 'Approve results' : restoring ? 'Restore candidate result' : result ? 'Void candidate result' : 'Void result set'}</button>
+          <button type="button" className={`admin-result-button ${positive ? 'admin-result-button--primary' : 'admin-result-button--danger'}`} disabled={busy || (needsReason && (Boolean(result) || batchRollback) && reason.trim().length < (rollback ? 5 : 1))} onClick={onConfirm}>{busy ? 'Working…' : rollback ? 'Request rollback' : resync ? (batchResync ? 'Resync rolled-back results' : 'Resync result') : approving ? 'Approve results' : restoring ? 'Restore candidate result' : result ? 'Void candidate result' : 'Void result set'}</button>
         </div>
       </section>
     </div>,
