@@ -110,6 +110,37 @@ async def resync_withdrawn_result(
     return ResultSyncRetryResponse(exam_id=exam_id, reset_count=1, queued=queued)
 
 
+@router.post(
+    "/exams/{exam_id}/results/resync-rolled-back",
+    response_model=ResultSyncRetryResponse,
+)
+async def resync_withdrawn_exam_results(
+    exam_id: UUID,
+    db: DbSession,
+    actor: CurrentLocalActor,
+) -> ResultSyncRetryResponse:
+    """Explicitly republish eligible withdrawn results for one approved exam."""
+    try:
+        reset_count, skipped_count = await ResultRollbackService.resync_exam(
+            db, actor=actor, exam_id=exam_id
+        )
+    except (AcademicAuthorizationError, ExamStateError) as exc:
+        raise _http_error(exc) from exc
+    queued = False
+    if reset_count:
+        queued = await arq_producer.enqueue(
+            "sync_exam_results",
+            str(exam_id),
+            _job_id=f"weave-cbt:resync-exam:{exam_id}:{uuid4()}",
+        )
+    return ResultSyncRetryResponse(
+        exam_id=exam_id,
+        reset_count=reset_count,
+        skipped_count=skipped_count,
+        queued=queued,
+    )
+
+
 @router.post("/results/{result_id}/void", response_model=ResultResponse)
 async def void_individual_result(
     result_id: UUID, payload: ResultVoidPayload, db: DbSession, actor: CurrentLocalActor

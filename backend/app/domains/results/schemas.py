@@ -75,6 +75,7 @@ class ResultReviewSetResponse(BaseModel):
     synced_count: int
     failed_count: int
     voided_count: int = 0
+    rolled_back_count: int = 0
 
 
 class ResultReviewSetListResponse(BaseModel):
@@ -85,3 +86,4 @@ class ResultSyncRetryResponse(BaseModel):
     exam_id: UUID
     reset_count: int
     queued: bool
+    skipped_count: int = 0

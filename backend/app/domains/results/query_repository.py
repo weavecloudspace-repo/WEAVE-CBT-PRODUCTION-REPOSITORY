@@ -109,6 +109,10 @@ class ResultQueryRepository:
             ExamResult.sync_status == ResultSyncStatus.FAILED,
             ExamResult.voided_at.is_(None),
         )
+        rolled_back_count = func.count(ExamResult.id).filter(
+            ExamResult.sync_status == ResultSyncStatus.ROLLED_BACK,
+            ExamResult.voided_at.is_(None),
+        )
         voided_count = func.count(ExamResult.id).filter(
             ExamResult.voided_at.is_not(None)
         )
@@ -129,6 +133,7 @@ class ResultQueryRepository:
                 synced_count.label("synced_count"),
                 failed_count.label("failed_count"),
                 voided_count.label("voided_count"),
+                rolled_back_count.label("rolled_back_count"),
             )
             .outerjoin(ExamExecutionControl, ExamExecutionControl.exam_id == Exam.id)
             .outerjoin(ExamResult, ExamResult.exam_id == Exam.id)

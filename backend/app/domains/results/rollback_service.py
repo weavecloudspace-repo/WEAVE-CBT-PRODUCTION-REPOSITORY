@@ -400,3 +400,68 @@ class ResultRollbackService:
         )
         await db.commit()
         return row.exam_id
+
+    @classmethod
+    async def resync_exam(
+        cls, db: AsyncSession, *, actor: LocalActor, exam_id: UUID
+    ) -> tuple[int, int]:
+        """Release eligible withdrawn scores together, without changing other rows."""
+        cls._admin(actor)
+        exam = await ExamRepository.get_exam_by_id(db, exam_id=exam_id, lock=True)
+        if exam is None or exam.status != ExamStatus.CLOSED:
+            raise ExamStateError("Only closed examinations can be republished")
+        control = await ExamExecutionRepository.get_control(db, exam.id, lock=True)
+        if (
+            control is None
+            or control.operation is not None
+            or control.result_disposition != ExamResultDisposition.APPROVED
+        ):
+            raise ExamStateError("Examination results must be approved and finalized")
+
+        rows = list(
+            (
+                await db.execute(
+                    select(ExamResult)
+                    .where(
+                        ExamResult.exam_id == exam.id,
+                        ExamResult.sync_status == ResultSyncStatus.ROLLED_BACK,
+                        ExamResult.voided_at.is_(None),
+                    )
+                    .order_by(ExamResult.id)
+                    .with_for_update(of=ExamResult)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        eligible = []
+        for row in rows:
+            latest = await AttemptRepository.get_attempt_by_candidate_id(
+                db, row.candidate_id, lock=True
+            )
+            if latest is None or latest.id != row.attempt_id:
+                continue
+            row.sync_status = ResultSyncStatus.PENDING
+            row.sync_batch_id = None
+            row.rollback_operation_id = None
+            row.synced_at = None
+            row.sync_error = None
+            eligible.append(row)
+            await AuditRepository.add_event(
+                db,
+                AuditEvent(
+                    actor_type=AuditActorType.LOCAL_ACTOR,
+                    actor_id=actor.id,
+                    actor_role=actor.role,
+                    action="result.resync_approved",
+                    entity_type="exam_result",
+                    entity_id=row.id,
+                    metadata_json={
+                        "previous_batch_id": str(row.rollback_original_batch_id),
+                        "bulk": True,
+                    },
+                ),
+            )
+        await ResultRepository.save_results(db, eligible)
+        await db.commit()
+        return len(eligible), len(rows) - len(eligible)
